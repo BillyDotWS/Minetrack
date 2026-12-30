@@ -16,7 +16,7 @@ data:
       "mineplexApi": { "baseUrl": "https://api.mineplex.com", "apiKey": "" }
     }
 ---
-# SQLite is single-writer and lives on the node (/opt/minetrack/database.sql), so never run two pods.
+# SQLite is single-writer and lives on the minetrack-db PVC (created by hand, not in this file), so never run two pods.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -51,6 +51,7 @@ spec:
               subPath: config.json
             - name: database
               mountPath: /usr/src/minetrack/database.sql
+              subPath: database.sql
           readinessProbe:
             httpGet:
               path: /
@@ -74,9 +75,8 @@ spec:
           configMap:
             name: minetrack-config
         - name: database
-          hostPath:
-            path: /opt/minetrack/database.sql
-            type: File
+          persistentVolumeClaim:
+            claimName: minetrack-db
 ---
 apiVersion: v1
 kind: Service
@@ -89,39 +89,3 @@ spec:
   ports:
     - port: 80
       targetPort: 8080
----
-apiVersion: cert-manager.io/v1
-kind: Certificate
-metadata:
-  name: plextrack
-  namespace: minetrack
-spec:
-  secretName: plextrack-tls
-  dnsNames:
-    - plextrack.billy.ws
-  issuerRef:
-    kind: ClusterIssuer
-    name: letsencrypt
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: minetrack
-  namespace: minetrack
-spec:
-  ingressClassName: traefik
-  tls:
-    - hosts:
-        - plextrack.billy.ws
-      secretName: plextrack-tls
-  rules:
-    - host: plextrack.billy.ws
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: minetrack
-                port:
-                  number: 80
