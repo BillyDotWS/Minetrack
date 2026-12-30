@@ -8,6 +8,9 @@ const config = require('./config')
 // gameType -> in-game material icon (Minecraft texture), mirroring MineplexUI's GameTypeMaterialKey
 const gameIcons = require('./game-icons.json')
 
+// Persistent modes are joined directly rather than queued for, so the API reports canQueue: false
+const ALWAYS_TRACKED = new Set(['clans'])
+
 const app = new App()
 
 function assignColor (name) {
@@ -58,12 +61,20 @@ async function fetchGameMetadataWithRetry () {
   }
 }
 
+function findIcon (gameType) {
+  return gameIcons[gameType] || gameIcons[gameType.replace(/lobby$/, '')]
+}
+
 function iconFor (gameType) {
-  return gameIcons[gameType] || gameIcons[gameType.replace(/lobby$/, '')] || gameIcons._default
+  return findIcon(gameType) || gameIcons._default
+}
+
+function isTracked (game) {
+  return game.canQueue || ALWAYS_TRACKED.has(game.gameType)
 }
 
 function playableKey (games) {
-  return games.filter(game => game.canQueue).map(game => game.gameType).sort().join(',')
+  return games.filter(isTracked).map(game => game.gameType).sort().join(',')
 }
 
 // The tile list is built once at startup, so poll the metadata and restart (the pod restarts
@@ -96,10 +107,15 @@ async function start () {
 
   const games = await fetchGameMetadataWithRetry()
 
-  const playableGames = games.filter(game => game.canQueue)
+  const playableGames = games.filter(isTracked)
   watchGameList(playableKey(games))
 
   logger.log('info', 'Discovered %d game types (%d playable)', games.length, playableGames.length)
+
+  const missingIcons = playableGames.map(game => game.gameType).filter(gameType => !findIcon(gameType))
+  if (missingIcons.length > 0) {
+    logger.log('warn', 'No icon in game-icons.json for: %s - using the default', missingIcons.join(', '))
+  }
 
   playableGames.forEach((game, serverId) => {
     const server = {
