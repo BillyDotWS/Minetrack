@@ -11,6 +11,9 @@ const gameIcons = require('./game-icons.json')
 // Persistent modes are joined directly rather than queued for, so the API reports canQueue: false
 const ALWAYS_TRACKED = new Set(['clans'])
 
+// Replaced by a newer version (mixedarcademodern), but the API still reports canQueue: true
+const RETIRED = new Set(['mixedarcade'])
+
 const app = new App()
 
 function assignColor (name) {
@@ -70,7 +73,7 @@ function iconFor (gameType) {
 }
 
 function isTracked (game) {
-  return game.canQueue || ALWAYS_TRACKED.has(game.gameType)
+  return (game.canQueue || ALWAYS_TRACKED.has(game.gameType)) && !RETIRED.has(game.gameType)
 }
 
 function playableKey (games) {
